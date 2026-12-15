@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.email-triage.review</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/bin/doppler</string>
+        <string>run</string>
+        <string>--</string>
+        <string>/Users/ericbrookfield/.local/share/mise/shims/node</string>
+        <string>node_modules/.bin/tsx</string>
+        <string>src/reviewCli.ts</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/Users/ericbrookfield/Development/fastmail-email-triage</string>
+    <!-- Daily, after the 6 a.m. triage run has archived the overnight mail. -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>6</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/Users/ericbrookfield/Library/Logs/email-triage-review.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/ericbrookfield/Library/Logs/email-triage-review.log</string>
+</dict>
+</plist>

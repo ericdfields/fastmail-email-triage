@@ -451,7 +451,7 @@ export async function recordModelCall(
   );
 }
 
-export type ModelPurpose = "triage" | "jobs";
+export type ModelPurpose = "triage" | "jobs" | "review";
 
 export async function getTodayModelSpend(purpose: ModelPurpose = "triage"): Promise<number> {
   const result = await pool.query<{ cost: string }>(

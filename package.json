@@ -13,6 +13,7 @@
     "restart": "./bin/restart-server",
     "act": "doppler run -- tsx src/act.ts",
     "jobs": "doppler run -- tsx src/jobsCli.ts",
+    "review": "doppler run -- tsx src/reviewCli.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"

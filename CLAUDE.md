@@ -45,6 +45,9 @@ src/
   jobScoring.ts — Job-alert pipeline, run after triage and by `npm run jobs -- process`
   jobResearch.ts — Research and outreach drafts for confirmed yays
   jobsCli.ts    — `npm run jobs` commands and the hidden-nay TUI
+  review.ts     — Archive review prompt, schema, output checks, budget (pure, tested)
+  reviewDb.ts   — review_items and review_signals tables and queries
+  reviewCli.ts  — `npm run review`: daily act / brief / none pass over archived mail
   *.test.ts     — Vitest unit tests
 db/schema.sql   — Full schema, idempotent
 launchd/        — launchd plists for scheduled services
@@ -101,6 +104,8 @@ npm run restart                   # reload the launchd server job (macOS)
 npm run jobs -- help              # job-alert pipeline: profile, process, nays, research, stats
 npm run jobs -- process --dry-run # screen recent job alerts, save nothing
 
+npm run review -- --dry-run       # review last 24h of Archive + flagged Archive, save nothing
+
 npm run cleanup                   # archive read inbox mail older than 1 month
 npm run cleanup -- --dry-run
 
@@ -121,12 +126,13 @@ machine.
 - `OPENROUTER_API_KEY` — OpenRouter key for primary and backup models
 - `OPENROUTER_DAILY_BUDGET_USD` — optional daily triage cost ceiling; defaults to $1.00
 - `JOB_DAILY_BUDGET_USD` — optional daily job-pipeline cost ceiling; defaults to $2.00
+- `REVIEW_DAILY_BUDGET_USD` — optional daily archive-review cost ceiling; defaults to $1.00
 - `DATABASE_URL` — Postgres connection string
 - `UPTIME_KUMA_PUSH_URL` — optional heartbeat pinged after a successful triage run
 
 ## Database schema
 
-Postgres, a `tier` ENUM, and sixteen tables (seven for triage, nine for job alerts). The authoritative DDL is
+Postgres, a `tier` ENUM, and eighteen tables (seven for triage, nine for job alerts, two for archive review). The authoritative DDL is
 [`db/schema.sql`](db/schema.sql) — **update that file when you change the schema.**
 
 | Table | Purpose |
@@ -139,9 +145,11 @@ Postgres, a `tier` ENUM, and sixteen tables (seven for triage, nine for job aler
 | `model_calls` | Token, cache, cost, latency, and failure data for each model attempt |
 | `unsubscribe_actions` | Approved one-click/keep decisions and outcome audit data, without full URLs |
 | `job_*`, `jobs`, `company_research`, `linkedin_connections`, `active_pipeline` | Job-alert pipeline; see README |
+| `review_items` | One act / brief / none result per reviewed archived email |
+| `review_signals` | Flagged archived mail, the "wish I had seen this" signal |
 
 `corrections`, `attention_actions`, `sender_rules`, `model_calls`, `unsubscribe_actions`,
-and all job tables are auto-created at runtime.
+and all job and review tables are auto-created at runtime.
 `triage_runs` and
 `classifications` are not — a fresh database needs `db/schema.sql` first.
 
@@ -214,7 +222,10 @@ triage, and the running server for UI work.
   and redirects fail.
 - **DB connection**: SSL with `rejectUnauthorized: false`, pool `max: 3` (keeps the hourly
   launchd job from exhausting connections on the managed instance)
-- **Scheduled services**: launchd plists for server, hourly triage, and Cloudflare Tunnel.
+- **Archive review**: `npm run review` (launchd, daily 6:30) reads Archive mail from the
+  last 24h plus all flagged Archive mail, and stores act / brief / none in `review_items`.
+  It never changes mail. Spend is `model_calls.purpose = 'review'` with its own budget.
+- **Scheduled services**: launchd plists for server, hourly triage, daily review, the job digest, and Cloudflare Tunnel.
   They hardcode absolute paths for one machine — see the README before loading them
   elsewhere. The absolute node path exists because launchd doesn't load asdf shims
 
