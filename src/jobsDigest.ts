@@ -16,16 +16,20 @@ export function defaultDigestDir(): string {
 }
 
 /** Keep review-queue jobs first seen inside the window, highest fit first. */
-export function filterNewProspects(jobs: JobRow[], windowHours: number): JobRow[] {
+/** Minimum fit score for a prospect to appear in the digest. Set 2026-09-21 per Eric. */
+export const MIN_FIT_SCORE = 65;
+
+/** Keep review-queue jobs first seen inside the window at or above the fit bar, highest fit first. */
+export function filterNewProspects(jobs: JobRow[], windowHours: number, minFit = MIN_FIT_SCORE): JobRow[] {
   const cutoff = Date.now() - windowHours * 3600_000;
   return jobs
-    .filter((job) => Date.parse(job.firstSeenAt) >= cutoff)
+    .filter((job) => Date.parse(job.firstSeenAt) >= cutoff && (job.fitScore ?? 0) >= minFit)
     .sort((a, b) => b.fitScore - a.fitScore);
 }
 
 /** Prospects first seen within the window, highest fit first. */
 export async function buildDigest(windowHours = 24): Promise<JobDigest> {
-  const prospects = filterNewProspects(await getJobs("review", 200), windowHours);
+  const prospects = filterNewProspects(await getJobs("review", 200), windowHours, MIN_FIT_SCORE);
   return {
     generatedAt: new Date().toISOString(),
     windowHours,

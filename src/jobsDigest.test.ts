@@ -40,7 +40,14 @@ describe("filterNewProspects", () => {
     expect(result.map((j) => j.jobId)).toEqual([3, 2]);
   });
 
-  it("returns an empty list when nothing is new", () => {
+    it("excludes jobs below the minimum fit score", () => {
+    const low = row({ jobId: 4, fitScore: 64 });
+    const atBar = row({ jobId: 5, fitScore: 65 });
+    const result = filterNewProspects([low, atBar], 24);
+    expect(result.map((j) => j.jobId)).toEqual([5]);
+  });
+
+it("returns an empty list when nothing is new", () => {
     const old = row({ firstSeenAt: new Date(Date.now() - 48 * 3600_000).toISOString() });
     expect(filterNewProspects([old], 24)).toEqual([]);
   });
