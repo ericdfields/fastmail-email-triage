@@ -12,6 +12,8 @@ import {
   fetchUnsubscribeHeaders,
   archiveEmail,
   applyTierAction,
+  queryArchivedSince,
+  queryFlaggedArchived,
 } from "./jmap.js";
 import type { Classification, EmailSummary, JMAPSession, MailboxIds } from "./types.js";
 
@@ -723,5 +725,59 @@ describe("applyTierAction", () => {
 
     const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
     expect(body.methodCalls[0][2]).toBe("tier0");
+  });
+});
+
+describe("queryArchivedSince / queryFlaggedArchived", () => {
+  const listResponse = () =>
+    makeJmapResponse([
+      ["Email/query", { ids: ["e1", "e2"] }, "summary0"],
+      [
+        "Email/get",
+        {
+          list: [
+            {
+              id: "e1",
+              threadId: "t1",
+              subject: "",
+              from: [{ name: null, email: "a@example.com" }],
+              receivedAt: "2026-12-14T08:00:00Z",
+              preview: "p",
+              keywords: { $seen: true, $flagged: true },
+            },
+            { id: "e2", threadId: "t2", subject: "Hi", from: null, receivedAt: "2026-12-14T07:00:00Z", keywords: {} },
+          ],
+        },
+        "summary1",
+      ],
+    ]);
+
+  it("filters Archive by received date and reads flags", async () => {
+    mockFetch.mockResolvedValue(listResponse());
+    const emails = await queryArchivedSince(session, "archive-1", "2026-12-14T00:00:00Z", 50);
+
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
+    expect(body.methodCalls[0][1].filter).toEqual({ inMailbox: "archive-1", after: "2026-12-14T00:00:00Z" });
+    expect(body.methodCalls[0][1].limit).toBe(50);
+    expect(body.methodCalls[1][1].properties).toContain("keywords");
+    expect(emails.map((e) => [e.id, e.flagged, e.subject])).toEqual([
+      ["e1", true, "(no subject)"],
+      ["e2", false, "Hi"],
+    ]);
+    expect(emails[1]!.from).toEqual([]);
+  });
+
+  it("filters Archive by the $flagged keyword", async () => {
+    mockFetch.mockResolvedValue(listResponse());
+    await queryFlaggedArchived(session, "archive-1", 200);
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
+    expect(body.methodCalls[0][1].filter).toEqual({ inMailbox: "archive-1", hasKeyword: "$flagged" });
+  });
+
+  it("never sends a mutating method", async () => {
+    mockFetch.mockResolvedValue(listResponse());
+    await queryFlaggedArchived(session, "archive-1", 10);
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
+    expect(body.methodCalls.map((call: unknown[]) => call[0])).toEqual(["Email/query", "Email/get"]);
   });
 });

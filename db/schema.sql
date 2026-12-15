@@ -265,3 +265,37 @@ CREATE INDEX IF NOT EXISTS jobs_company_key_idx ON jobs (company_key);
 CREATE INDEX IF NOT EXISTS jobs_last_seen_idx ON jobs (last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS linkedin_connections_company_idx ON linkedin_connections (company_key);
 CREATE INDEX IF NOT EXISTS job_research_status_idx ON job_research (status);
+
+-- Archive review (npm run review). Flagged archived mail is a "wish I had seen this"
+-- signal; it does not move the mail and is not a correction.
+CREATE TABLE IF NOT EXISTS review_signals (
+  email_id      TEXT PRIMARY KEY,
+  sender        TEXT NOT NULL,
+  subject       TEXT NOT NULL,
+  received_at   TIMESTAMPTZ NOT NULL,
+  signal        TEXT NOT NULL DEFAULT 'flagged' CHECK (signal IN ('flagged')),
+  first_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- One review result per archived email: a dated act, a brief summary, or none.
+-- Summary and act are model text from untrusted mail; never store a model-written URL.
+CREATE TABLE IF NOT EXISTS review_items (
+  email_id    TEXT PRIMARY KEY,
+  sender      TEXT NOT NULL,
+  subject     TEXT NOT NULL,
+  received_at TIMESTAMPTZ NOT NULL,
+  flagged     BOOLEAN NOT NULL DEFAULT false,
+  kind        TEXT NOT NULL CHECK (kind IN ('act', 'brief', 'none')),
+  summary     TEXT,
+  act         TEXT,
+  due_date    DATE,
+  warnings    JSONB NOT NULL DEFAULT '[]'::jsonb,
+  model       TEXT NOT NULL,
+  reviewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  done_at     TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS review_items_open_acts_idx
+  ON review_items (due_date) WHERE kind = 'act' AND done_at IS NULL;
+CREATE INDEX IF NOT EXISTS review_items_reviewed_at_idx ON review_items (reviewed_at DESC);

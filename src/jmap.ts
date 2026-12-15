@@ -548,3 +548,69 @@ export async function fetchEmailContent(
   }
   return result;
 }
+
+const SUMMARY_PROPERTIES = ["id", "threadId", "subject", "from", "receivedAt", "preview", "keywords"];
+
+/** Query one filter and return summaries, newest first. Read-only. */
+async function queryEmailSummaries(
+  session: JMAPSession,
+  filter: object,
+  limit: number
+): Promise<Array<EmailSummary & { flagged: boolean }>> {
+  const data = await jmapRequest(session, {
+    using: ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"],
+    methodCalls: [
+      [
+        "Email/query",
+        {
+          accountId: session.accountId,
+          filter,
+          sort: [{ property: "receivedAt", isAscending: false }],
+          limit,
+        },
+        "summary0",
+      ],
+      [
+        "Email/get",
+        {
+          accountId: session.accountId,
+          properties: SUMMARY_PROPERTIES,
+          "#ids": { resultOf: "summary0", name: "Email/query", path: "/ids" },
+        },
+        "summary1",
+      ],
+    ],
+  });
+
+  const emails: any[] = data.methodResponses[1][1].list ?? [];
+  return emails.map((email) => ({
+    id: email.id,
+    threadId: email.threadId,
+    subject: email.subject || "(no subject)",
+    from: email.from || [],
+    receivedAt: email.receivedAt || new Date().toISOString(),
+    preview: email.preview || "",
+    hasListUnsubscribe: false,
+    listUnsubscribeUrls: null,
+    flagged: email.keywords?.$flagged === true,
+  }));
+}
+
+/** Mail in Archive received since `sinceIso`: what triage (or the owner) archived recently. */
+export async function queryArchivedSince(
+  session: JMAPSession,
+  archiveId: string,
+  sinceIso: string,
+  limit: number
+): Promise<Array<EmailSummary & { flagged: boolean }>> {
+  return queryEmailSummaries(session, { inMailbox: archiveId, after: sinceIso }, limit);
+}
+
+/** Flagged mail in Archive: the owner's "wish I had seen this" signal. */
+export async function queryFlaggedArchived(
+  session: JMAPSession,
+  archiveId: string,
+  limit: number
+): Promise<Array<EmailSummary & { flagged: boolean }>> {
+  return queryEmailSummaries(session, { inMailbox: archiveId, hasKeyword: "$flagged" }, limit);
+}
