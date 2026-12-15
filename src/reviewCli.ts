@@ -12,6 +12,7 @@ import { callJson } from "./openrouter.js";
 import type { CallHooks } from "./openrouter.js";
 import {
   buildReviewUserPrompt,
+  downgradePastDue,
   fastmailLink,
   parseReviewResponse,
   REVIEW_SCHEMA,
@@ -182,8 +183,9 @@ export async function runReview(options: ReviewOptions): Promise<ReviewSummary> 
       }));
       const { results, model } = await reviewBatch(inputs, today, hooks);
 
-      for (const [index, result] of results.entries()) {
+      for (const [index, raw] of results.entries()) {
         const email = chunk[index]!;
+        const result = downgradePastDue(raw, email.flagged, today);
         summary.kinds[result.kind]++;
         log(describe(email, result));
         if (!options.dryRun) await saveReviewItem(email, email.flagged, result, model);

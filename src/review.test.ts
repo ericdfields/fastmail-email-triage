@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildReviewUserPrompt,
+  downgradePastDue,
   fastmailLink,
   parseReviewResponse,
   reviewBudgetUsd,
@@ -146,5 +147,25 @@ describe("reviewBudgetUsd", () => {
     expect(reviewBudgetUsd()).toBe(1);
     process.env.REVIEW_DAILY_BUDGET_USD = "abc";
     expect(reviewBudgetUsd()).toBe(1);
+  });
+});
+
+describe("downgradePastDue", () => {
+  const act = { emailId: "a", kind: "act" as const, summary: "Fee rises.", act: "Update card", due: "2026-10-01", warnings: [] };
+
+  it("turns a flagged past-due act into a brief", () => {
+    expect(downgradePastDue(act, true, "2026-12-15")).toEqual({
+      ...act, kind: "brief", act: null, due: null,
+    });
+  });
+
+  it("uses the act text when there is no summary", () => {
+    expect(downgradePastDue({ ...act, summary: null }, true, "2026-12-15").summary).toBe("Update card");
+  });
+
+  it("keeps acts that are unflagged, undated, or due today or later", () => {
+    expect(downgradePastDue(act, false, "2026-12-15")).toBe(act);
+    expect(downgradePastDue({ ...act, due: null }, true, "2026-12-15").kind).toBe("act");
+    expect(downgradePastDue({ ...act, due: "2026-12-15" }, true, "2026-12-15").kind).toBe("act");
   });
 });

@@ -165,3 +165,12 @@ export function reviewBudgetUsd(): number {
   const configured = Number(process.env.REVIEW_DAILY_BUDGET_USD ?? DEFAULT_REVIEW_BUDGET_USD);
   return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_REVIEW_BUDGET_USD;
 }
+
+/**
+ * A flagged email's act whose due date has passed is backlog, not a task: keep it as a
+ * brief line instead. Acts from fresh, unflagged mail stay acts even when overdue.
+ */
+export function downgradePastDue(result: ReviewResult, flagged: boolean, today: string): ReviewResult {
+  if (!flagged || result.kind !== "act" || !result.due || result.due >= today) return result;
+  return { ...result, kind: "brief", summary: result.summary ?? result.act, act: null, due: null };
+}

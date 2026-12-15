@@ -115,6 +115,18 @@ describe("runReview", () => {
     expect(user).toContain('flagged="true"');
   });
 
+  it("saves a flagged past-due act as a brief", async () => {
+    jmap.queryArchivedSince.mockResolvedValue([]);
+    jmap.queryFlaggedArchived.mockResolvedValue([candidate("old", true)]);
+    callJson.mockResolvedValue({
+      content: JSON.stringify({ results: [{ i: 0, kind: "act", summary: "S", act: "Do it", due: "2026-07-01" }] }),
+      citations: [],
+    });
+    const summary = await runReview({ session, hours: 24, limit: 50, dryRun: false, today: "2026-12-15", log: () => {} });
+    expect(summary.kinds).toEqual({ act: 0, brief: 1, none: 0 });
+    expect(reviewDb.saveReviewItem.mock.calls[0]![2]).toMatchObject({ kind: "brief", act: null, due: null });
+  });
+
   it("saves nothing on a dry run", async () => {
     const summary = await runReview({ session, hours: 24, limit: 50, dryRun: true, log: () => {} });
     expect(summary.pending).toBe(3);
