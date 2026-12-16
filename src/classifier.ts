@@ -1,3 +1,4 @@
+import { JUNK_REASON } from "./routing.js";
 import type { Classification, EmailSummary, Tier } from "./types.js";
 
 export const PRIMARY_MODEL = "openai/gpt-5.6-luna";
@@ -5,25 +6,31 @@ export const BACKUP_MODEL = "anthropic/claude-haiku-4.5";
 
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-const SYSTEM_PROMPT = `Classify personal email into one tier.
+const SYSTEM_PROMPT = `Classify personal email into one tier. The inbox holds only mail that needs the owner; everything else leaves it.
 
 Tiers:
-- d (auto-delete): spam, phishing, scams, or clearly promotional marketing.
+- j (junk): scams, phishing, and fraud: fake invoices, fake account or delivery alerts, impersonation, credential or payment harvesting.
+- d (auto-delete): spam or clearly promotional marketing.
 - a (auto-archive): newsletters, receipts, shipping/order updates, automated notifications, social/GitHub alerts, and other mail requiring no decision.
-- c (confirm): ambiguous mail needing a quick human decision.
-- n (attention): a real person expects a reply, or the message concerns a bill/payment, order fulfillment, medical care, taxes, or another obligation.
+- c (confirm): ambiguous mail needing a quick human decision. It stays in the inbox.
+- n (attention): a real person expects a reply, or the message concerns a bill/payment, medical care, taxes, or another obligation.
 
 Rules:
-- Never delete mail from a real individual person.
+- When unsure whether the owner needs to see a message, choose c. Never archive, delete, or junk a message you are unsure about.
+- Never delete or junk mail from a real individual person.
+- Real security alerts about the owner's own accounts (sign-ins, password or contact changes, fraud holds) are n, not j.
 - Automated "action required" language alone does not make a message attention.
 - Prefer auto-archive over confirm when an automated message requires no response.
 - Prefer confirm over attention when genuinely uncertain.
-- Stripe failed-payment alerts, bank payment-due notices, medical portal mail, rent reminders, and Squarespace new orders need attention.
-- GitHub, LinkedIn, Google account, Netflix, Render, DistroKid, community-organization, and routine Squarespace notifications auto-archive.
+- Stripe failed-payment alerts, bank payment-due notices, medical portal mail, and rent reminders need attention.
+- GitHub, LinkedIn, Google account, Netflix, Render, community-organization, and routine Squarespace notifications auto-archive.
+- DistroKid billing and charge notices auto-archive; the owner is dropping that subscription.
+- Brookfield Blooms new-order notifications auto-archive.
 
-Return one result for every input index. For d/a, set r to null. For c/n, give a useful reason of at most 80 characters.`;
+Return one result for every input index. For j/d/a, set r to null. For c/n, give a useful reason of at most 80 characters.`;
 
 const TIER_CODES: Record<string, Tier> = {
+  j: "auto-delete",
   d: "auto-delete",
   a: "auto-archive",
   c: "confirm",
@@ -103,7 +110,8 @@ export function errorType(error: unknown): string {
   return "UnknownError";
 }
 
-function localReason(tier: Tier, generatedReason: unknown): string {
+function localReason(code: string, tier: Tier, generatedReason: unknown): string {
+  if (code === "j") return JUNK_REASON;
   if (tier === "auto-delete") return "Promotional or unsafe automated mail";
   if (tier === "auto-archive") return "Automated mail requiring no response";
 
@@ -144,7 +152,7 @@ function parseClassifications(content: string, emails: EmailSummary[]): Classifi
       from: email.from.map((from) => from.email).join(", "),
       receivedAt: email.receivedAt,
       tier,
-      reason: localReason(tier, candidate.r),
+      reason: localReason(candidate.t as string, tier, candidate.r),
       hasListUnsubscribe: email.hasListUnsubscribe,
     });
   }
@@ -220,7 +228,7 @@ async function classifyWithModel(
                     additionalProperties: false,
                     properties: {
                       i: { type: "integer", minimum: 0, maximum: Math.max(0, emails.length - 1) },
-                      t: { type: "string", enum: ["d", "a", "c", "n"] },
+                      t: { type: "string", enum: ["j", "d", "a", "c", "n"] },
                       r: { type: ["string", "null"] },
                     },
                     required: ["i", "t", "r"],
