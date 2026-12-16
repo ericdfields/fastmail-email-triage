@@ -97,7 +97,7 @@ async function main() {
   console.log(`Account: ${session.accountId}`);
 
   const mailboxIds = await getMailboxIds(session);
-  console.log(`Mailboxes: inbox=${mailboxIds.inbox}, archive=${mailboxIds.archive}, trash=${mailboxIds.trash}`);
+  console.log(`Mailboxes: inbox=${mailboxIds.inbox}, archive=${mailboxIds.archive}, trash=${mailboxIds.trash}, junk=${mailboxIds.junk}`);
 
   // On resume: retry actions for classified-but-unacted emails
   if (partial && !dryRun) {

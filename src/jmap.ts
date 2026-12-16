@@ -1,3 +1,4 @@
+import { isJunk } from "./routing.js";
 import type {
   ActionResult,
   Classification,
@@ -87,6 +88,11 @@ export async function getMailboxIds(session: JMAPSession): Promise<MailboxIds> {
         { accountId: session.accountId, filter: { role: "trash" } },
         "trash",
       ],
+      [
+        "Mailbox/query",
+        { accountId: session.accountId, filter: { role: "junk" } },
+        "junk",
+      ],
     ],
   });
 
@@ -100,6 +106,8 @@ export async function getMailboxIds(session: JMAPSession): Promise<MailboxIds> {
     inbox: get(0, "inbox"),
     archive: get(1, "archive"),
     trash: get(2, "trash"),
+    // Without a Junk mailbox, scam mail goes to Trash like other auto-delete mail.
+    junk: data.methodResponses[3]?.[1].ids?.[0] ?? get(2, "trash"),
   };
 }
 
@@ -152,6 +160,7 @@ function buildBatchRequest(
             "receivedAt",
             "preview",
             "header:List-Unsubscribe:asURLs",
+            "header:X-GitHub-Reason:asText",
             "bodyStructure",
           ],
           bodyProperties: ["type", "name", "subParts"],
@@ -197,6 +206,7 @@ export async function* fetchAllUnread(
         email["header:List-Unsubscribe:asURLs"] !== null,
       listUnsubscribeUrls: email["header:List-Unsubscribe:asURLs"],
       hasCalendarInvite: hasCalendarPart(email.bodyStructure),
+      githubReason: email["header:X-GitHub-Reason:asText"] ?? null,
     }));
 
     yield emails;
@@ -219,11 +229,17 @@ export async function applyActions(
   for (const c of classifications) {
     switch (c.tier) {
       case "auto-delete":
-        // Move to Trash (remove from Inbox)
-        update[c.emailId] = {
-          [`mailboxIds/${mailboxIds.inbox}`]: null,
-          [`mailboxIds/${mailboxIds.trash}`]: true,
-        };
+        // Scam and phishing go to Junk (which trains Fastmail's filter); the rest to Trash.
+        update[c.emailId] = isJunk(c)
+          ? {
+              [`mailboxIds/${mailboxIds.inbox}`]: null,
+              [`mailboxIds/${mailboxIds.junk}`]: true,
+              "keywords/$junk": true,
+            }
+          : {
+              [`mailboxIds/${mailboxIds.inbox}`]: null,
+              [`mailboxIds/${mailboxIds.trash}`]: true,
+            };
         break;
       case "auto-archive":
         // Move to Archive + mark as read

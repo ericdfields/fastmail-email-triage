@@ -87,6 +87,14 @@ describe("classifyBatch", () => {
     expect(result[1]?.reason).toBe("Automated mail requiring no response");
   });
 
+  it("maps the junk code to auto-delete with the scam reason", async () => {
+    mockFetch.mockImplementationOnce(() => apiResponse([{ i: 0, t: "j", r: null }]));
+    const [result] = await classifyBatch([makeEmail()]);
+    expect(result).toMatchObject({ tier: "auto-delete", reason: "Scam or phishing" });
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
+    expect(JSON.stringify(body.response_format)).toContain('"j"');
+  });
+
   it("retries once with the backup model", async () => {
     mockFetch
       .mockImplementationOnce(() => apiResponse([], { status: 503 }))

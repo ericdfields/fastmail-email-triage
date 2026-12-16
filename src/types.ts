@@ -8,6 +8,7 @@ export interface EmailSummary {
   hasListUnsubscribe: boolean;
   listUnsubscribeUrls: string[] | null;
   hasCalendarInvite?: boolean; // a text/calendar or .ics part anywhere in the message
+  githubReason?: string | null; // X-GitHub-Reason header on GitHub notifications
 }
 
 export type Tier = "auto-delete" | "auto-archive" | "confirm" | "attention";
@@ -31,6 +32,7 @@ export interface MailboxIds {
   inbox: string;
   archive: string;
   trash: string;
+  junk: string;
 }
 
 export interface ActionResult {

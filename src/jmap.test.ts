@@ -24,6 +24,7 @@ const mailboxIds: MailboxIds = {
   inbox: "inbox-1",
   archive: "archive-1",
   trash: "trash-1",
+  junk: "junk-1",
 };
 
 function makeClassification(overrides: Partial<Classification> = {}): Classification {
@@ -51,6 +52,7 @@ function makeMailboxResponse() {
     ["Mailbox/query", { ids: ["inbox-1"] }, "inbox"],
     ["Mailbox/query", { ids: ["archive-1"] }, "archive"],
     ["Mailbox/query", { ids: ["trash-1"] }, "trash"],
+    ["Mailbox/query", { ids: ["junk-1"] }, "junk"],
   ]);
 }
 
@@ -158,7 +160,19 @@ describe("getMailboxIds", () => {
 
     const result = await getMailboxIds(session);
 
-    expect(result).toEqual({ inbox: "inbox-1", archive: "archive-1", trash: "trash-1" });
+    expect(result).toEqual({ inbox: "inbox-1", archive: "archive-1", trash: "trash-1", junk: "junk-1" });
+  });
+
+  it("falls back to Trash when there is no Junk mailbox", async () => {
+    mockFetch.mockResolvedValue(
+      makeJmapResponse([
+        ["Mailbox/query", { ids: ["inbox-1"] }, "inbox"],
+        ["Mailbox/query", { ids: ["archive-1"] }, "archive"],
+        ["Mailbox/query", { ids: ["trash-1"] }, "trash"],
+        ["Mailbox/query", { ids: [] }, "junk"],
+      ])
+    );
+    expect((await getMailboxIds(session)).junk).toBe("trash-1");
   });
 
   it("throws when a mailbox has no IDs", async () => {
@@ -723,5 +737,51 @@ describe("applyTierAction", () => {
 
     const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
     expect(body.methodCalls[0][2]).toBe("tier0");
+  });
+});
+
+describe("scam and phishing actions", () => {
+  it("moves scam auto-delete mail to Junk and other auto-delete mail to Trash", async () => {
+    mockFetch.mockResolvedValue(makeJmapResponse([["Email/set", { updated: { a: null, b: null } }, "actions0"]]));
+    await applyActions(session, mailboxIds, [
+      makeClassification({ emailId: "a", tier: "auto-delete", reason: "Scam or phishing" }),
+      makeClassification({ emailId: "b", tier: "auto-delete", reason: "Promotional or unsafe automated mail" }),
+    ]);
+    const update = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body).methodCalls[0][1].update;
+    expect(update.a).toEqual({ "mailboxIds/inbox-1": null, "mailboxIds/junk-1": true, "keywords/$junk": true });
+    expect(update.b).toEqual({ "mailboxIds/inbox-1": null, "mailboxIds/trash-1": true });
+  });
+});
+
+describe("fetchAllUnread GitHub reason", () => {
+  it("requests and maps the X-GitHub-Reason header", async () => {
+    mockFetch.mockResolvedValue(
+      makeJmapResponse([
+        ["Email/query", { ids: ["e1"], total: 1 }, "query0"],
+        [
+          "Email/get",
+          {
+            list: [
+              {
+                id: "e1",
+                threadId: "t1",
+                subject: "[TrakrOps/HQ] PR",
+                from: [{ name: null, email: "notifications@github.com" }],
+                receivedAt: "2026-12-15T00:00:00Z",
+                preview: "",
+                "header:List-Unsubscribe:asURLs": null,
+                "header:X-GitHub-Reason:asText": "review_requested",
+              },
+            ],
+          },
+          "get0",
+        ],
+      ])
+    );
+    const batches = [];
+    for await (const batch of fetchAllUnread(session, "inbox-1")) batches.push(batch);
+    const body = JSON.parse((mockFetch.mock.calls[0] as [string, { body: string }])[1].body);
+    expect(body.methodCalls[1][1].properties).toContain("header:X-GitHub-Reason:asText");
+    expect(batches[0]![0]!.githubReason).toBe("review_requested");
   });
 });

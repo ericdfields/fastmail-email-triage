@@ -71,7 +71,7 @@ literal inside it. There is no frontend build step. Expect to scroll.
 
 | Tier | Action | Use case |
 |------|--------|----------|
-| `auto-delete` | Move to Trash | Spam, phishing, marketing |
+| `auto-delete` | Move to Trash; scam/phishing (reason `Scam or phishing`) to Junk | Spam, phishing, marketing |
 | `auto-archive` | Move to Archive + mark read | Newsletters, notifications, receipts |
 | `confirm` | Mark as read, keep in Inbox | Ambiguous messages needing human review |
 | `attention` | No action (keep unread) | Real people, bills, medical, orders |
@@ -199,9 +199,12 @@ triage, and the running server for UI work.
 - **Max tokens**: dynamic by model batch size, capped at 2500
 - **Correction feedback**: corrections recorded via `act`, `correct`, or the web UI upsert
   an exact normalized sender rule. Future mail from that sender bypasses the model
-- **Deterministic routing**: a calendar invite (`text/calendar` part or `.ics` file) always
-  goes to `attention`, even over a sender rule. Next, explicit sender rules win; otherwise
-  List-Unsubscribe mail auto-archives without a model call
+- **Deterministic routing** (`routing.ts`), in order: guards that only raise to `attention`
+  (a calendar invite; a TrakrOps GitHub notification whose `X-GitHub-Reason` is assign,
+  author, mention, team_mention, or review_requested), then the owner's stated
+  `OWNER_RULES`, then learned sender rules, then List-Unsubscribe auto-archive
+- **Junk**: the model's `j` code is stored as `auto-delete` with reason `Scam or phishing`;
+  `applyActions` moves those to the Junk mailbox (Trash if none) and sets `$junk`
 - **Failure behavior**: both model failures abort the run without writing classifications;
   mail remains unread and the failed heartbeat is sent
 - **Web UI**: Hono on port 3100, dark mobile UI, Attention tab default, Review, Jobs, and
